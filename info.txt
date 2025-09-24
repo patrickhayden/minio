@@ -1,0 +1,87 @@
+MinIO install instructions
+https://docs.min.io/community/minio-object-store/operations/deployments/baremetal-deploy-minio-on-ubuntu-linux.html#deploy-minio-ubuntu
+    ~ single node / multi drive configuration
+
+0.) fresh install RHEL9 + fully updated
+    4 CPU / 16GB / 4x 555GB RDM presentation to server OS
+    ls -lrt /dev/s*
+    mkfs.xfs /dev/sd*
+    mkdir -p /mnt/s3data{1-4}
+    mount /dev/sdb /mnt/s3data{1-4}
+    blkid
+    vi /etc/fstab  (persist each mounted volume to filesystem)
+        e.g. UUID=bbfd13e8-bf10-4b17-b920-b5db1ca4126d /mnt/s3data1          xfs     defaults        0 0
+
+    DNS: not a terrible idea to get the hostname record entered and perhaps align it to the MinIO alias
+        described in stage 4
+
+
+1.) wget https://dl.min.io/server/minio/release/linux-amd64/archive/minio-20250907161309.0.0-1.x86_64.rpm
+    wget https://dl.min.io/client/mc/release/linux-amd64/mc
+    dnf install minio-*.rpm
+    mv mc /usr/local/bin/mc
+    groupadd -r minio-user
+    useradd -M -r -g minio-user minio-user
+    chown minio-user:minio-user /mnt/s3data{1-4}
+    chmod u+rxw /mnt/ /usr/local/bin/minio /usr/local/bin/mc
+    chown -R minio-user:minio-user /mnt/ /usr/local/bin/minio /usr/local/bin/mc
+
+    git clone https://github.com/patrickhayden/minio
+
+
+2.) mv /usr/lib/systemd/system/minio.service minio.service.orig
+    vi / copy the minio.service file from git to /usr/lib/systemd/system/minio.service    
+    vi / copy the default file to /etc/default/minio
+    systemctl daemon-reload
+    systemctl enable minio
+    systemctl start minio
+    journalctl -u minio
+    systemctl status minio
+
+
+2a.) firewall
+    systemctl stop firewalld
+        * checkpoint: connect http://192.168.x.y:9001    (TLS not active as certs not yet installed)
+        admin / password
+
+    firewall-cmd --zone=public --add-port=9000/tcp --permanent
+    firewall-cmd --zone=public --add-port=9000/udp --permanent
+    firewall-cmd --zone=public --add-port=9001/tcp --permanent
+    firewall-cmd --zone=public --add-port=9001/udp --permanent
+    firewall-cmd --reload
+
+
+3.) certs
+    default location for certificate files (public.crt & private.key) {HOME}/.minio/certs
+    can configure self-signed certs per the MinIO documentation or copy signed files into the minio-user home directory
+        optionally certificate files can be written elsewhere if variables file is updated
+
+
+4.) once installed, create alias for the minio server                   (below named myminio)
+    mc alias set myminio http://192.168.25.150:9000 USERNAME PASSWORD   (using http w/o TLS)
+
+    basic mc commands:
+        mc ls myminio                           -- list buckets
+        mc mb myminio/testbucket                -- make bucket
+        mc rb myminio/testbucket                -- remove bucket  (must be empty)
+        mc cp ~/minio.rpm myminio/testbucket/   -- copy object into bucket
+        mc find myminio/logs --name "*.log"     -- find object
+        mc du myminio                           -- summarize disk usage
+        mc tree myminio
+        mc admin info myminio
+
+
+5.) user administration
+    example of how to create a user with access/secret keys to access utility-bucket*
+        * can be updated in the policy JSON file
+        user: keyuser_access  pass: keyuser_secret  accessing via Cyberduck (or similar...)
+
+    mc mb myminio/utility-bucket
+    mc admin user add myminio keyuser_access  (will prompt for secret key)
+    mc admin user list myminio
+    mc admin policy list myminio
+    mc admin user info myminio keyuser_access
+
+    mc admin policy create myminio user_access_policy s3access.json -- create user policy based on JSON file
+    mc admin policy attach myminio user_access_policy --user keyuser_access -- attach policy to user
+

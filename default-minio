@@ -1,0 +1,11 @@
+# MinIO credentials
+MINIO_ROOT_USER="admin"
+MINIO_ROOT_PASSWORD="password"
+
+# Set the storage volumes or paths. Use expansion notation for multiple drives.
+# IMPORTANT: Ensure these paths are individually mounted, formatted (XFS recommended),
+# and owned by the minio-user.
+MINIO_VOLUMES="/mnt/s3data{1...4}/"
+
+# Optional: Set the host URL (recommended for multi-node, but harmless here)
+# MINIO_SERVER_URL="http://<your-server-ip-or-hostname>:9000"
